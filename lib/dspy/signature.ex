@@ -12,7 +12,7 @@ defmodule Dspy.Signature do
     quote do
       import Dspy.Signature.DSL
       @before_compile Dspy.Signature.DSL
-      
+
       Module.register_attribute(__MODULE__, :input_fields, accumulate: true)
       Module.register_attribute(__MODULE__, :output_fields, accumulate: true)
       Module.register_attribute(__MODULE__, :signature_description, accumulate: false)
@@ -51,14 +51,14 @@ defmodule Dspy.Signature do
 
   @doc """
   Define a signature from a string specification.
-  
+
   Format: "function_name(input1: type, input2: type) -> output1: type, output2: type"
   """
   def define(signature_string) do
     case parse_signature_string(signature_string) do
       {:ok, {name, input_fields, output_fields}} ->
         new(name, input_fields: input_fields, output_fields: output_fields)
-      
+
       {:error, reason} ->
         raise ArgumentError, "Invalid signature format: #{reason}"
     end
@@ -81,7 +81,7 @@ defmodule Dspy.Signature do
       :pattern_recognition -> pattern_recognition()
       :creative_writing -> creative_writing()
       :data_analysis -> data_analysis()
-      
+
       # Creative & Experimental
       :dream_interpretation -> dream_interpretation()
       :personality_analysis -> personality_analysis()
@@ -98,7 +98,7 @@ defmodule Dspy.Signature do
       :music_composition -> music_composition()
       :game_design -> game_design()
       :invention_brainstorming -> invention_brainstorming()
-      
+
       # Domain-specific
       :medical_diagnosis -> medical_diagnosis()
       :legal_analysis -> legal_analysis()
@@ -115,7 +115,7 @@ defmodule Dspy.Signature do
       :cybersecurity -> cybersecurity()
       :urban_planning -> urban_planning()
       :education_design -> education_design()
-      
+
       # Multi-modal & Advanced
       :image_analysis -> image_analysis()
       :video_understanding -> video_understanding()
@@ -132,7 +132,7 @@ defmodule Dspy.Signature do
       :ethical_evaluation -> ethical_evaluation()
       :cognitive_simulation -> cognitive_simulation()
       :social_dynamics -> social_dynamics()
-      
+
       # Experimental & Futuristic
       :consciousness_modeling -> consciousness_modeling()
       :reality_synthesis -> reality_synthesis()
@@ -144,7 +144,7 @@ defmodule Dspy.Signature do
       :collective_intelligence -> collective_intelligence()
       :emergent_behavior -> emergent_behavior()
       :paradigm_shifting -> paradigm_shifting()
-      
+
       _ -> raise ArgumentError, "Unknown predefined signature: #{name}"
     end
   end
@@ -1361,22 +1361,17 @@ defmodule Dspy.Signature do
 
   defp extract_field_value(text, field) do
     field_name = String.capitalize(Atom.to_string(field.name))
-    
-    # Try multiple patterns to be more flexible
-    patterns = [
-      ~r/#{field_name}:\s*(.+?)(?=\n[A-Z][a-z]*:|$)/s,  # Original pattern
-      ~r/#{field_name}:\s*(.+)/,                          # Simple pattern to end of line
-      ~r/#{field_name}\s*:\s*(.+)/,                       # Allow spaces around colon
-      ~r/#{field_name}\s*(.+)/                            # Without colon
-    ]
-    
-    result = Enum.find_value(patterns, fn pattern ->
-      case Regex.run(pattern, text, capture: :all_but_first) do
-        [value] -> {:ok, String.trim(value)}
-        nil -> nil
-      end
-    end)
-    
+    lines =
+    pattern = ~r/^#{field_name}:(.+)$/
+    result = text
+      |> String.split(~r/\R/)
+      |> Enum.find_value(fn line ->
+          case Regex.run(pattern, line) do
+            [_, value] -> {:ok, String.trim(value)}
+            nil -> nil
+          end
+        end)
+      |> dbg()
     result || :error
   end
 
@@ -1457,7 +1452,7 @@ defmodule Dspy.Signature do
   defp parse_signature_string(signature_string) do
     # Clean up the string
     clean_string = signature_string |> String.trim() |> String.replace(~r/\s+/, " ")
-    
+
     # Split on "->" to get inputs and outputs
     case String.split(clean_string, "->", parts: 2) do
       [input_part, output_part] ->
@@ -1467,14 +1462,14 @@ defmodule Dspy.Signature do
         else
           error -> error
         end
-      
+
       [input_part] ->
         # No outputs specified
         case parse_input_part(String.trim(input_part)) do
           {:ok, {name, input_fields}} -> {:ok, {name, input_fields, []}}
           error -> error
         end
-      
+
       _ ->
         {:error, "Multiple '->' found in signature"}
     end
@@ -1488,7 +1483,7 @@ defmodule Dspy.Signature do
           {:ok, fields} -> {:ok, {name, fields}}
           error -> error
         end
-      
+
       nil ->
         {:error, "Invalid input format - expected 'function_name(params)'"}
     end
@@ -1499,7 +1494,7 @@ defmodule Dspy.Signature do
   end
 
   defp parse_fields(""), do: {:ok, []}
-  
+
   defp parse_fields(fields_str) do
     fields_str
     |> String.split(",")
@@ -1522,7 +1517,7 @@ defmodule Dspy.Signature do
       [name, type] ->
         name = name |> String.trim() |> String.to_atom()
         type = type |> String.trim() |> normalize_type()
-        
+
         {:ok, %{
           name: name,
           type: type,
@@ -1530,7 +1525,7 @@ defmodule Dspy.Signature do
           required: true,
           default: nil
         }}
-      
+
       _ ->
         {:error, "Invalid field format - expected 'name: type'"}
     end

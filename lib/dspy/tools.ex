@@ -2,7 +2,7 @@ defmodule Dspy.Tools do
   @moduledoc """
   Tool integration system for function calling and ReAct patterns.
   Compatible with Python DSPy's tool architecture.
-  
+
   Supports:
   - Function calling with structured arguments
   - Tool registration and discovery
@@ -16,7 +16,7 @@ defmodule Dspy.Tools do
     @moduledoc """
     Represents a callable tool with metadata and validation.
     """
-    
+
     defstruct [
       :name,
       :description,
@@ -40,15 +40,21 @@ defmodule Dspy.Tools do
       retry_attempts: pos_integer(),
       validation_schema: map() | nil
     }
+
+    defimpl String.Chars, for: Tool do
+      def to_string(%Tool{name: name}) do
+        "#{name}"
+      end
+    end
   end
 
   defmodule ToolRegistry do
     @moduledoc """
     Registry for managing available tools.
     """
-    
+
     use GenServer
-    
+
     def start_link(opts \\ []) do
       GenServer.start_link(__MODULE__, opts, name: __MODULE__)
     end
@@ -103,10 +109,10 @@ defmodule Dspy.Tools do
     @moduledoc """
     Handles structured function calling with language models.
     """
-    
+
     def call_function(lm, function_spec, args, opts \\ []) do
       prompt = build_function_call_prompt(function_spec, args, opts)
-      
+
       case Dspy.LM.generate(lm, prompt, opts) do
         {:ok, response} ->
           parse_function_response(response, function_spec, opts)
@@ -118,19 +124,19 @@ defmodule Dspy.Tools do
     def build_function_call_prompt(function_spec, args, opts) do
       base_prompt = """
       You are a function calling assistant. Execute the following function with the provided arguments.
-      
+
       Function: #{function_spec.name}
       Description: #{function_spec.description}
-      
+
       Arguments:
       #{format_args(args)}
-      
+
       Parameters:
       #{format_parameters(function_spec.parameters)}
-      
+
       Execute the function and return the result in the specified format.
       """
-      
+
       if opts[:format] == :json do
         base_prompt <> "\n\nReturn the result as JSON."
       else
@@ -193,7 +199,7 @@ defmodule Dspy.Tools do
     Implementation of ReAct (Reasoning + Acting) pattern.
     Allows models to interleave reasoning and tool use.
     """
-    
+
     defstruct [
       :lm,
       :tools,
@@ -238,23 +244,23 @@ defmodule Dspy.Tools do
       tool_descriptions = Enum.map(react.tools, fn tool ->
         "#{tool.name}: #{tool.description}"
       end) |> Enum.join("\n")
-      
+
       """
       You are solving a problem step by step using reasoning and actions.
-      
+
       Available tools:
       #{tool_descriptions}
-      
+
       Use the following format:
       #{react.thought_prefix} [your reasoning about what to do next]
       #{react.action_prefix} [tool_name(arguments)]
       #{react.observation_prefix} [tool result will appear here]
-      
+
       When you have enough information, provide your final answer:
       #{react.answer_prefix} [your final answer]
-      
+
       Question: #{question}
-      
+
       #{react.thought_prefix}
       """
     end
@@ -263,12 +269,12 @@ defmodule Dspy.Tools do
       case Dspy.LM.generate(react.lm, prompt, stop: react.stop_words) do
         {:ok, response} ->
           updated_prompt = prompt <> response
-          
+
           case parse_react_step(response, react) do
             {:thought, thought} ->
               new_history = [{:thought, thought, step} | history]
               continue_react_loop(react, updated_prompt, new_history, step)
-            
+
             {:action, action_call} ->
               case execute_action(action_call, react.tools) do
                 {:ok, observation} ->
@@ -276,14 +282,14 @@ defmodule Dspy.Tools do
                   new_prompt = updated_prompt <> obs_text
                   new_history = [{:action, action_call, step}, {:observation, observation, step} | history]
                   execute_react_loop(react, new_prompt, new_history, step + 1)
-                
+
                 {:error, error} ->
                   error_text = "\n#{react.observation_prefix} Error: #{error}\n#{react.thought_prefix} "
                   new_prompt = updated_prompt <> error_text
                   new_history = [{:action, action_call, step}, {:error, error, step} | history]
                   execute_react_loop(react, new_prompt, new_history, step + 1)
               end
-            
+
             {:answer, answer} ->
               {:ok, %{
                 answer: answer,
@@ -291,11 +297,11 @@ defmodule Dspy.Tools do
                 history: Enum.reverse(history),
                 reasoning_trace: extract_reasoning_trace(history)
               }}
-            
+
             {:none, text} ->
               continue_react_loop(react, updated_prompt, history, step)
           end
-        
+
         {:error, reason} ->
           {:error, "React execution failed: #{reason}"}
       end
@@ -315,22 +321,22 @@ defmodule Dspy.Tools do
 
     defp parse_react_step(text, react) do
       text = String.trim(text)
-      
+
       cond do
         String.starts_with?(text, react.answer_prefix) ->
           answer = String.replace_prefix(text, react.answer_prefix, "") |> String.trim()
           {:answer, answer}
-        
+
         String.contains?(text, react.action_prefix) ->
           case Regex.run(~r/#{react.action_prefix}\s*(.+)/i, text, capture: :all_but_first) do
             [action] -> {:action, String.trim(action)}
             _ -> {:none, text}
           end
-        
+
         String.starts_with?(text, react.thought_prefix) ->
           thought = String.replace_prefix(text, react.thought_prefix, "") |> String.trim()
           {:thought, thought}
-        
+
         true ->
           {:none, text}
       end
@@ -381,7 +387,7 @@ defmodule Dspy.Tools do
               Map.put(acc, "query", String.trim(single_arg) |> String.trim("'\""))
           end
         end)
-        
+
         {:ok, args}
       rescue
         _ -> {:error, "Invalid argument format"}
@@ -428,7 +434,7 @@ defmodule Dspy.Tools do
         timeout: 10_000,
         retry_attempts: 2
       },
-      
+
       %Tool{
         name: "calculate",
         description: "Perform mathematical calculations",
@@ -440,7 +446,7 @@ defmodule Dspy.Tools do
         timeout: 5_000,
         retry_attempts: 1
       },
-      
+
       %Tool{
         name: "datetime",
         description: "Get current date and time information",
@@ -459,13 +465,13 @@ defmodule Dspy.Tools do
 
   defp search_tool(%{"query" => query} = args) do
     num_results = Map.get(args, "num_results", 5)
-    
+
     # Mock search implementation - would integrate with real search API
     results = [
       %{title: "Result 1 for: #{query}", url: "https://example.com/1", snippet: "Sample result..."},
       %{title: "Result 2 for: #{query}", url: "https://example.com/2", snippet: "Another result..."}
     ] |> Enum.take(num_results)
-    
+
     "Found #{length(results)} results for '#{query}': " <>
     Enum.map(results, &(&1.title)) |> Enum.join(", ")
   end
@@ -482,13 +488,13 @@ defmodule Dspy.Tools do
 
   defp datetime_tool(args) do
     format = Map.get(args, "format", "%Y-%m-%d %H:%M:%S")
-    
+
     case DateTime.now("Etc/UTC") do
-      {:ok, dt} -> 
+      {:ok, dt} ->
         case Calendar.strftime(dt, format) do
           formatted -> "Current time: #{formatted}"
         end
-      {:error, _} -> 
+      {:error, _} ->
         "Error: Could not get current time"
     end
   end
@@ -545,7 +551,7 @@ defmodule Dspy.Tools do
   """
   def execute_tool(%Tool{} = tool, args, opts \\ []) do
     timeout = opts[:timeout] || tool.timeout
-    
+
     task = Task.async(fn ->
       try do
         result = tool.function.(args)
@@ -554,7 +560,7 @@ defmodule Dspy.Tools do
         e -> {:error, Exception.message(e)}
       end
     end)
-    
+
     case Task.yield(task, timeout) || Task.shutdown(task) do
       {:ok, result} -> result
       nil -> {:error, "Tool execution timed out"}
@@ -576,7 +582,7 @@ defmodule Dspy.Tools do
     children = [
       {ToolRegistry, opts}
     ]
-    
+
     Supervisor.start_link(children, strategy: :one_for_one)
   end
 end
